@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+*.log
+.DS_Store
+src-tauri/target/
+android/app/build/
+android/.gradle/
+*.apk
+*.exe
+*.msi
+coverage/
+.supabase/

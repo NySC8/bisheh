@@ -1,0 +1,16 @@
+{
+  "name": "bisheh",
+  "private": true,
+  "version": "0.1.0",
+  "description": "BISHEH - نرم‌افزار حسابداری و مدیریت سازمانی",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "dev:web": "npm run dev --workspace apps/web",
+    "build:web": "npm run build --workspace apps/web"
+  },
+  "license": "UNLICENSED"
+}
