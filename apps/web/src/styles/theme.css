@@ -1,0 +1,65 @@
+/* رنگ اصلی سبز (هماهنگ با لوگو)، سفید/خاکستری برای بدنه، نارنجی فقط برای هشدار.
+   فونت اصلی Vazirmatn (فونت فارسی متن‌باز، رایگان و بدون محدودیت لایسنس)، جایگزین Tahoma.
+   خود فونت از طریق پکیج @fontsource/vazirmatn در main.tsx بارگذاری می‌شود. */
+
+:root {
+  --color-primary: #1f7a4d;
+  --color-primary-dark: #15532f;
+  --color-primary-light: #e6f3ec;
+  --color-bg: #f7f8f7;
+  --color-surface: #ffffff;
+  --color-text: #1b1f1d;
+  --color-muted: #6b7570;
+  --color-border: #e1e5e2;
+  --color-warning: #e2711d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+  direction: rtl;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--color-primary);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+}
+
+.btn-primary:hover {
+  background: var(--color-primary-dark);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 16px;
+}
