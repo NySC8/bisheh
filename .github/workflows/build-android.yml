@@ -23,16 +23,23 @@ jobs:
           java-version: "17"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install
 
       - name: Build web assets
         run: npm run build:web
 
-      - name: Add/Sync Capacitor Android project
+      - name: Add Capacitor Android project
         working-directory: apps/web
         run: |
           if [ ! -d android ]; then npx cap add android; fi
-          npx cap sync android
+
+      - name: Generate Android app icons from resources/icon.png
+        working-directory: apps/web
+        run: npx capacitor-assets generate --android
+
+      - name: Sync Capacitor Android project
+        working-directory: apps/web
+        run: npx cap sync android
 
       - name: Build debug APK
         working-directory: apps/web/android
