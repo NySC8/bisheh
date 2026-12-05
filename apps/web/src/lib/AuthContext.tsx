@@ -34,20 +34,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     // نقش از سمت سرور خوانده می‌شود (جدول profiles)، هرگز در کلاینت تعیین یا کش حساس نمی‌شود
-    supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", session.user.id)
-      .single()
-      .then(({ data, error }) => {
-        if (error) {
-          // eslint-disable-next-line no-console
-          console.error("خطا در خواندن نقش کاربر:", error.message);
-          setRole(null);
-          return;
-        }
-        setRole(data?.role ?? null);
-      });
+    let cancelled = false;
+    (async () => {
+      const uid = session.user.id;
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", uid)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) {
+        // eslint-disable-next-line no-console
+        console.error("خطا در خواندن نقش کاربر:", error.message);
+        setRole("user");
+        return;
+      }
+      if (data?.role) {
+        setRole(data.role as UserRole);
+        return;
+      }
+      // پروفایل وجود ندارد (مثلاً کاربر پیش از اجرای migration ساخته شده): خودکار می‌سازیم
+      const { error: insErr } = await supabase
+        .from("profiles")
+        .insert({ id: uid, full_name: (session.user.user_metadata?.full_name as string) ?? null });
+      if (insErr) {
+        // eslint-disable-next-line no-console
+        console.error("ساخت پروفایل ناموفق بود:", insErr.message);
+      }
+      if (!cancelled) setRole("user");
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [session]);
 
   return (
