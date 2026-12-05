@@ -15,3 +15,5 @@ coverage/
 .supabase/
 .env.production
 apps/web/android/.gradle/
+apps/web/android/
+apps/web/dist/
