@@ -2,9 +2,13 @@ name: Build Android (BISHEH)
 
 on:
   push:
-    tags:
-      - "v.0.1*"
+    branches: [main]
+    paths: ["apps/**", "packages/**", "package.json", ".env.example", ".github/workflows/build-android.yml"]
+    tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -22,8 +26,23 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Install dependencies
         run: npm install
+
+      - name: Test accounting core
+        run: npm run test --workspace packages/core-accounting
+
+      - name: Supabase settings for the build
+        env:
+          S_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          S_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          cp .env.example apps/web/.env.production
+          if [ -n "$S_URL" ] && [ -n "$S_KEY" ]; then
+            printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$S_URL" "$S_KEY" > apps/web/.env.production
+          fi
 
       - name: Build web assets
         run: npm run build:web
@@ -32,10 +51,12 @@ jobs:
         working-directory: apps/web
         run: |
           if [ ! -d android ]; then npx cap add android; fi
+          chmod +x android/gradlew
 
-      - name: Generate Android app icons from resources/icon.png
+      - name: Generate Android app icons (not critical)
         working-directory: apps/web
-        run: npx capacitor-assets generate --android
+        continue-on-error: true
+        run: npx capacitor-assets generate --android --assetPath resources
 
       - name: Sync Capacitor Android project
         working-directory: apps/web
@@ -43,10 +64,23 @@ jobs:
 
       - name: Build debug APK
         working-directory: apps/web/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Collect file
+        run: |
+          mkdir out
+          cp apps/web/android/app/build/outputs/apk/debug/app-debug.apk out/BISHEH.apk
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: bisheh-android-debug
-          path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+          name: bisheh-android
+          path: out/BISHEH.apk
+
+      - name: Attach to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" --draft --title "BISHEH ${{ github.ref_name }}" --notes "" || true
+          gh release upload "${{ github.ref_name }}" out/BISHEH.apk --clobber
