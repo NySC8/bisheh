@@ -48,6 +48,310 @@ jobs:
           echo "BISHEH_VERSION=$V" >> "$GITHUB_ENV"
           echo "BISHEH_RELEASES_REPO=${{ vars.RELEASES_REPO || github.repository }}" >> "$GITHUB_ENV"
 
+      - name: Check required files
+        run: |
+          missing=0
+          for f in apps/web/resources/icon.png apps/web/capacitor.config.json apps/web/package.json packages/core-accounting/package.json; do
+            if [ ! -f "$f" ]; then echo "::error::فایل لازم در ریپو نیست: $f"; missing=1; fi
+          done
+          if [ "$missing" = "1" ]; then echo "پوشه یا فایل بالا هنگام آپلود جا افتاده است؛ کل پروژه را دوباره بفرستید."; exit 1; fi
+
+      - name: Write Android helper files (self-contained)
+        run: |
+          mkdir -p .github/android
+          cat > .github/android/MainActivity.java <<'HELPER_EOF'
+          package ir.bisheh.app;
+
+          import android.os.Bundle;
+          import android.view.View;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(UpdaterPlugin.class);
+                  super.onCreate(savedInstanceState);
+                  try {
+                      if (getBridge() != null && getBridge().getWebView() != null) {
+                          getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
+                      }
+                  } catch (Exception e) {
+                      // ignore
+                  }
+              }
+          }
+          HELPER_EOF
+          cat > .github/android/UpdaterPlugin.java <<'HELPER_EOF'
+          package ir.bisheh.app;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.Settings;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+
+          /**
+           * بروزرسانی داخل برنامه: APK جدید را با نوار پیشرفت دانلود می‌کند و نصب‌کنندهٔ اندروید را باز می‌کند.
+           * چون APK با همان کلید امضا و همان نام بسته ساخته می‌شود، نصب «روی» برنامهٔ فعلی انجام می‌شود و داده‌ها پاک نمی‌شوند.
+           * JS: registerPlugin('AppUpdater').downloadAndInstall({ url })  +  addListener('progress', e => e.percent)
+           */
+          @CapacitorPlugin(name = "AppUpdater")
+          public class UpdaterPlugin extends Plugin {
+
+              @PluginMethod
+              public void downloadAndInstall(final PluginCall call) {
+                  final String link = call.getString("url");
+                  if (link == null || link.length() == 0) {
+                      call.reject("no_url");
+                      return;
+                  }
+                  final Context ctx = getContext();
+                  if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) {
+                      Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
+                      s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      ctx.startActivity(s);
+                      JSObject r = new JSObject();
+                      r.put("needsPermission", true);
+                      call.resolve(r);
+                      return;
+                  }
+                  new Thread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              File dir = new File(ctx.getCacheDir(), "updates");
+                              if (!dir.exists()) dir.mkdirs();
+                              File apk = new File(dir, "BISHEH-update.apk");
+                              if (apk.exists()) apk.delete();
+
+                              String current = link;
+                              HttpURLConnection c = null;
+                              for (int i = 0; i < 6; i++) {
+                                  c = (HttpURLConnection) new URL(current).openConnection();
+                                  c.setInstanceFollowRedirects(false);
+                                  c.setConnectTimeout(20000);
+                                  c.setReadTimeout(30000);
+                                  c.setRequestProperty("User-Agent", "BISHEH-Updater");
+                                  int code = c.getResponseCode();
+                                  if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                                      String loc = c.getHeaderField("Location");
+                                      c.disconnect();
+                                      if (loc == null) throw new Exception("redirect_without_location");
+                                      current = new URL(new URL(current), loc).toString();
+                                      continue;
+                                  }
+                                  if (code != 200) throw new Exception("http_" + code);
+                                  break;
+                              }
+                              long total = c.getContentLengthLong();
+                              InputStream in = c.getInputStream();
+                              FileOutputStream out = new FileOutputStream(apk);
+                              byte[] buf = new byte[16384];
+                              long done = 0;
+                              int last = -1;
+                              int n;
+                              while ((n = in.read(buf)) != -1) {
+                                  out.write(buf, 0, n);
+                                  done += n;
+                                  if (total > 0) {
+                                      int pct = (int) (done * 100 / total);
+                                      if (pct != last) {
+                                          last = pct;
+                                          JSObject p = new JSObject();
+                                          p.put("percent", pct);
+                                          notifyListeners("progress", p);
+                                      }
+                                  }
+                              }
+                              out.flush();
+                              out.close();
+                              in.close();
+                              c.disconnect();
+                              if (apk.length() < 100000) throw new Exception("file_too_small");
+
+                              Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apk);
+                              Intent i = new Intent(Intent.ACTION_VIEW);
+                              i.setDataAndType(uri, "application/vnd.android.package-archive");
+                              i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                              ctx.startActivity(i);
+                              JSObject r = new JSObject();
+                              r.put("installing", true);
+                              call.resolve(r);
+                          } catch (Exception e) {
+                              call.reject("download_failed: " + e.getMessage());
+                          }
+                      }
+                  }).start();
+              }
+          }
+          HELPER_EOF
+          cat > .github/android/setup-android.mjs <<'HELPER_EOF'
+          // ساخت پروژهٔ اندروید با Capacitor و اعمال فایل‌های اختصاصی (native/) روی آن.
+          // اجرا (داخل apps/web، بعد از `npm run build`):  node ../../.github/android/setup-android.mjs
+          // نکتهٔ مهم: امضای ثابت (.github/android/bisheh-sideload.jks) باعث می‌شود هر نسخه روی نسخهٔ قبلی نصب شود و داده‌ها پاک نشوند.
+          import { execSync } from "node:child_process";
+          import { cpSync, existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
+          import { join, dirname } from "node:path";
+          import { fileURLToPath } from "node:url";
+          import { createRequire } from "node:module";
+
+          // این فایل کنار ورک‌فلو (.github/android) است تا همراه آن آپلود شود؛ مسیرها نسبت به همین پوشه و پوشهٔ جاری (apps/web) حل می‌شوند.
+          const HERE = dirname(fileURLToPath(import.meta.url));
+          const NATIVE = (f) => join(HERE, f);
+          const sharp = createRequire(join(process.cwd(), "package.json"))("sharp");
+
+          const sh = (c) => execSync(c, { stdio: "inherit" });
+          const patch = (file, from, to) => {
+            const s = readFileSync(file, "utf8");
+            if (!s.includes(from)) throw new Error("setup-android: الگو در " + file + " پیدا نشد -> " + from.slice(0, 70));
+            writeFileSync(file, s.replace(from, to));
+          };
+          const walk = (dir, out = []) => {
+            for (const f of readdirSync(dir)) {
+              const p = join(dir, f);
+              statSync(p).isDirectory() ? walk(p, out) : out.push(p);
+            }
+            return out;
+          };
+
+          async function icons(res) {
+            const dens = { mdpi: [48, 108], hdpi: [72, 162], xhdpi: [96, 216], xxhdpi: [144, 324], xxxhdpi: [192, 432] };
+            // آیکن اصلی حاشیهٔ شفاف دارد؛ اول برش می‌دهیم
+            const trimmed = await sharp("resources/icon.png").trim().png().toBuffer();
+            const meta = await sharp(trimmed).metadata();
+            const side = Math.min(meta.width, meta.height);
+            const square = await sharp(trimmed).resize(side, side, { fit: "cover" }).png().toBuffer();
+            for (const d of Object.keys(dens)) {
+              const [px, fg] = dens[d];
+              const dir = `${res}/mipmap-${d}`;
+              mkdirSync(dir, { recursive: true });
+              const base = await sharp(square).resize(px, px).png().toBuffer();
+              const circle = Buffer.from(`<svg width="${px}" height="${px}"><circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}"/></svg>`);
+              await sharp(base).toFile(`${dir}/ic_launcher.png`);
+              await sharp(base).composite([{ input: circle, blend: "dest-in" }]).png().toFile(`${dir}/ic_launcher_round.png`);
+              const inner = Math.round(fg * 0.64);
+              const glyph = await sharp(square).resize(inner, inner).png().toBuffer();
+              await sharp({ create: { width: fg, height: fg, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+                .composite([{ input: glyph, gravity: "centre" }])
+                .png()
+                .toFile(`${dir}/ic_launcher_foreground.png`);
+            }
+            writeFileSync(`${res}/values/ic_launcher_background.xml`, '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0E8A3C</color>\n</resources>\n');
+            const splash = await sharp({ create: { width: 480, height: 800, channels: 3, background: "#F6F8F6" } }).png().toBuffer();
+            for (const f of walk(res).filter((f) => f.endsWith("splash.png"))) writeFileSync(f, splash);
+          }
+
+          if (!existsSync("dist")) throw new Error("ابتدا npm run build را اجرا کنید (پوشهٔ dist پیدا نشد)");
+          if (!existsSync("android")) sh("npx cap add android");
+
+          const A = "android/app";
+          const M = A + "/src/main";
+          mkdirSync(M + "/java/ir/bisheh/app", { recursive: true });
+          cpSync(NATIVE("MainActivity.java"), M + "/java/ir/bisheh/app/MainActivity.java");
+          cpSync(NATIVE("UpdaterPlugin.java"), M + "/java/ir/bisheh/app/UpdaterPlugin.java");
+          cpSync(NATIVE("bisheh-sideload.jks"), A + "/bisheh-sideload.jks");
+          await icons(M + "/res");
+
+          const g = A + "/build.gradle";
+          if (!readFileSync(g, "utf8").includes("bisheh-sideload")) {
+            patch(g, "android {", 'def bishehVersionCode = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1") + 100\ndef bishehVersionName = System.getenv("BISHEH_VERSION") ?: "1.0.0"\n\nandroid {');
+            patch(g, "versionCode 1", "versionCode bishehVersionCode");
+            patch(g, 'versionName "1.0"', "versionName bishehVersionName");
+            patch(
+              g,
+              "    buildTypes {\n        release {\n            minifyEnabled false",
+              `    signingConfigs {
+                  sideload {
+                      // کلید ثابت => همهٔ نسخه‌ها با یک امضا ساخته می‌شوند => بروزرسانی روی نسخهٔ قبلی همیشه کار می‌کند
+                      storeFile file("bisheh-sideload.jks")
+                      storeType "pkcs12"
+                      storePassword "bisheh-sideload"
+                      keyAlias "bisheh"
+                      keyPassword "bisheh-sideload"
+                  }
+              }
+              lintOptions {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+              buildTypes {
+                  debug { signingConfig signingConfigs.sideload }
+                  release {
+                      signingConfig signingConfigs.sideload
+                      minifyEnabled false`
+            );
+            const mf = M + "/AndroidManifest.xml";
+            patch(mf, 'android:allowBackup="true"', 'android:allowBackup="true"\n        android:usesCleartextTraffic="false"');
+            patch(
+              mf,
+              '<uses-permission android:name="android.permission.INTERNET" />',
+              '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.USE_BIOMETRIC" />'
+            );
+          }
+          sh("npx cap sync android");
+          console.log("پروژهٔ اندروید آماده است");
+          HELPER_EOF
+          base64 -d > .github/android/bisheh-sideload.jks <<'HELPER_EOF'
+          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
+          HELPER_EOF
+          ls -l .github/android
+
       - name: Install dependencies
         run: npm install
 
@@ -70,7 +374,7 @@ jobs:
 
       - name: Create Android project
         working-directory: apps/web
-        run: node tools/setup-android.mjs
+        run: node ../../.github/android/setup-android.mjs
 
       - name: Build APK
         working-directory: apps/web/android
