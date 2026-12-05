@@ -1,98 +1,54 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./lib/AuthContext";
 import { CurrencyProvider } from "./lib/CurrencyContext";
+import { UpdateProvider } from "./lib/update-context";
+import { ToastProvider } from "./lib/toast";
 import { ProtectedRoute } from "./components/ProtectedRoute";
-import { Sidebar } from "./components/Sidebar";
+import { LockGate } from "./components/LockGate";
 import Login from "./routes/Login";
 import Dashboard from "./routes/Dashboard";
+import RentList from "./routes/RentList";
+import RentForm from "./routes/RentForm";
+import RentDetail from "./routes/RentDetail";
 import ChartOfAccounts from "./routes/ChartOfAccounts";
 import JournalEntries from "./routes/JournalEntries";
 import TrialBalance from "./routes/TrialBalance";
 import Settings from "./routes/Settings";
+import More from "./routes/More";
 import { AdminGuard } from "./routes/admin/AdminGuard";
 import AdminPanel from "./routes/admin/AdminPanel";
 
-function AppShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ display: "flex", gap: 16, padding: 16 }}>
-      <Sidebar />
-      <div style={{ flex: 1 }}>{children}</div>
-    </div>
-  );
-}
+const P = ({ children }: { children: React.ReactNode }) => <ProtectedRoute>{children}</ProtectedRoute>;
 
+// HashRouter: روی اندروید (Capacitor)، ویندوز (Tauri) و وب بدون نیاز به تنظیم سرور کار می‌کند
 export default function App() {
   return (
-    <AuthProvider>
-      <CurrencyProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute>
-                  <AppShell>
-                    <Dashboard />
-                  </AppShell>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/accounts"
-              element={
-                <ProtectedRoute>
-                  <AppShell>
-                    <ChartOfAccounts />
-                  </AppShell>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/journal"
-              element={
-                <ProtectedRoute>
-                  <AppShell>
-                    <JournalEntries />
-                  </AppShell>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/reports/trial-balance"
-              element={
-                <ProtectedRoute>
-                  <AppShell>
-                    <TrialBalance />
-                  </AppShell>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <ProtectedRoute>
-                  <AppShell>
-                    <Settings />
-                  </AppShell>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute>
-                  <AdminGuard>
-                    <AppShell>
-                      <AdminPanel />
-                    </AppShell>
-                  </AdminGuard>
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
-        </BrowserRouter>
-      </CurrencyProvider>
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <CurrencyProvider>
+          <UpdateProvider>
+            <LockGate>
+              <HashRouter>
+                <Routes>
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/" element={<P><Dashboard /></P>} />
+                  <Route path="/rent" element={<P><RentList /></P>} />
+                  <Route path="/rent/new" element={<P><RentForm /></P>} />
+                  <Route path="/rent/:id" element={<P><RentDetail /></P>} />
+                  <Route path="/rent/:id/edit" element={<P><RentForm /></P>} />
+                  <Route path="/journal" element={<P><JournalEntries /></P>} />
+                  <Route path="/reports/trial-balance" element={<P><TrialBalance /></P>} />
+                  <Route path="/accounts" element={<P><ChartOfAccounts /></P>} />
+                  <Route path="/settings" element={<P><Settings /></P>} />
+                  <Route path="/more" element={<P><More /></P>} />
+                  <Route path="/admin" element={<P><AdminGuard><AdminPanel /></AdminGuard></P>} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </HashRouter>
+            </LockGate>
+          </UpdateProvider>
+        </CurrencyProvider>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
