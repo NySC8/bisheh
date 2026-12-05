@@ -13,3 +13,5 @@ android/.gradle/
 *.msi
 coverage/
 .supabase/
+.env.production
+apps/web/android/.gradle/
