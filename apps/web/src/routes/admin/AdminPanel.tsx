@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 
-// پنل مدیریت مرکزی: ارسال اعلان سراسری فقط از طریق تابع امن سمت سرور
-// send_broadcast_notification که خودش نقش کاربر را بررسی می‌کند (دفاع دوگانه با RLS).
+// ارسال اعلان سراسری فقط از طریق تابع امن سمت سرور send_broadcast_notification (نقش را خودش بررسی می‌کند).
 export default function AdminPanel() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -10,11 +9,7 @@ export default function AdminPanel() {
 
   async function sendNotification() {
     setStatus(null);
-    const { error } = await supabase.rpc("send_broadcast_notification", {
-      p_title: title,
-      p_body: body,
-      p_target_user_id: null,
-    });
+    const { error } = await supabase.rpc("send_broadcast_notification", { p_title: title, p_body: body, p_target_user_id: null });
     setStatus(error ? `خطا: ${error.message}` : "اعلان با موفقیت ارسال شد");
     if (!error) {
       setTitle("");
@@ -23,25 +18,25 @@ export default function AdminPanel() {
   }
 
   return (
-    <div className="card" style={{ maxWidth: 480 }}>
-      <h2>پنل مدیریت مرکزی</h2>
-      <h3>ارسال اعلان سراسری</h3>
-      <input
-        placeholder="عنوان اعلان"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        style={{ width: "100%", marginBottom: 8 }}
-      />
-      <textarea
-        placeholder="متن اعلان"
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        style={{ width: "100%", marginBottom: 8 }}
-      />
-      <button className="btn-primary" onClick={sendNotification} disabled={!title}>
-        ارسال برای همه کاربران
-      </button>
-      {status && <p>{status}</p>}
+    <div style={{ maxWidth: 520 }}>
+      <div className="page-head">
+        <h1>پنل مدیریت مرکزی</h1>
+      </div>
+      <div className="card">
+        <h3 style={{ marginBottom: 10 }}>ارسال اعلان سراسری</h3>
+        <label className="field">
+          <span className="lab">عنوان اعلان</span>
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="lab">متن اعلان</span>
+          <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} />
+        </label>
+        <button className="btn btn-primary" onClick={sendNotification} disabled={!title}>
+          ارسال برای همه کاربران
+        </button>
+        {status && <p className="msg-warn">{status}</p>}
+      </div>
     </div>
   );
 }
