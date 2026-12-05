@@ -1,32 +1,52 @@
+# ساخت APK اندروید + انتشار خودکار در GitHub Releases
+# - هر commit روی main:        یک APK آزمایشی (در Artifacts همین اجرا)
+# - tag به شکل v1.2.0 یا اجرای دستی با «version»:  APK + Release رسمی (برای دکمهٔ بروزرسانی داخل برنامه)
 name: Build Android (BISHEH)
 
 on:
   push:
     branches: [main]
-    paths: ["apps/**", "packages/**", "package.json", ".env.example", ".github/workflows/build-android.yml"]
     tags: ["v*"]
+    paths-ignore: ["**.md", "RELEASE_NOTES.md", "supabase/**", "CNAME"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "شماره نسخه مثل 1.0.1 (خالی = فقط APK آزمایشی)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
-  build-android:
-    runs-on: ubuntu-latest
+  apk:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK
+        run: |
+          SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" || true
+
+      - name: Decide version
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "$V" ]; then echo "PUBLISH=1" >> "$GITHUB_ENV"; else V="$(node -p "require('./apps/web/package.json').version")"; fi
+          V="${V#v}"
+          echo "BISHEH_VERSION=$V" >> "$GITHUB_ENV"
+          echo "BISHEH_RELEASES_REPO=${{ vars.RELEASES_REPO || github.repository }}" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm install
@@ -44,43 +64,39 @@ jobs:
             printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$S_URL" "$S_KEY" > apps/web/.env.production
           fi
 
-      - name: Build web assets
-        run: npm run build:web
-
-      - name: Add Capacitor Android project
+      - name: Build web
         working-directory: apps/web
-        run: |
-          if [ ! -d android ]; then npx cap add android; fi
-          chmod +x android/gradlew
+        run: npm run build
 
-      - name: Generate Android app icons (not critical)
+      - name: Create Android project
         working-directory: apps/web
-        continue-on-error: true
-        run: npx capacitor-assets generate --android --assetPath resources
+        run: node tools/setup-android.mjs
 
-      - name: Sync Capacitor Android project
-        working-directory: apps/web
-        run: npx cap sync android
-
-      - name: Build debug APK
+      - name: Build APK
         working-directory: apps/web/android
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Collect file
         run: |
-          mkdir out
-          cp apps/web/android/app/build/outputs/apk/debug/app-debug.apk out/BISHEH.apk
-          ls -l out
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: cp apps/web/android/app/build/outputs/apk/release/app-release.apk "BISHEH-${BISHEH_VERSION}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bisheh-android
-          path: out/BISHEH.apk
+          name: BISHEH-android
+          path: BISHEH-*.apk
 
-      - name: Attach to release (tags only)
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish release
+        if: env.PUBLISH == '1'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          TARGET: ${{ vars.RELEASES_REPO || github.repository }}
         run: |
-          gh release create "${{ github.ref_name }}" --draft --title "BISHEH ${{ github.ref_name }}" --notes "" || true
-          gh release upload "${{ github.ref_name }}" out/BISHEH.apk --clobber
+          TAG="v${BISHEH_VERSION}"
+          NOTES=()
+          if [ -f RELEASE_NOTES.md ]; then NOTES=(--notes-file RELEASE_NOTES.md); else NOTES=(--generate-notes); fi
+          if gh release view "$TAG" --repo "$TARGET" >/dev/null 2>&1; then
+            gh release upload "$TAG" BISHEH-*.apk --clobber --repo "$TARGET"
+          else
+            gh release create "$TAG" BISHEH-*.apk --repo "$TARGET" --title "BISHEH $TAG" "${NOTES[@]}"
+          fi
