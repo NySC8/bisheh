@@ -1,0 +1,7 @@
+{
+  "appId": "ir.bisheh.app",
+  "appName": "بیشه",
+  "webDir": "dist",
+  "backgroundColor": "#f6f8f6",
+  "server": { "androidScheme": "https" }
+}

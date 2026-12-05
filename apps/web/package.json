@@ -1,31 +1,41 @@
 {
   "name": "@bisheh/web",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "android:setup": "node tools/setup-android.mjs"
   },
   "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "7.2.0",
     "@bisheh/core-accounting": "*",
-    "@capacitor/android": "^6.1.2",
-    "@capacitor/core": "^6.1.2",
+    "@capacitor/android": "5.7.8",
+    "@capacitor/app": "5.0.8",
+    "@capacitor/core": "5.7.8",
+    "@capacitor/filesystem": "5.2.2",
+    "@capacitor/preferences": "5.0.8",
+    "@capacitor/share": "5.0.8",
     "@fontsource/vazirmatn": "^5.0.20",
     "@supabase/supabase-js": "^2.45.4",
+    "html2canvas": "1.4.1",
+    "jspdf": "2.5.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.26.2"
+    "react-router-dom": "^6.26.2",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
-    "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^6.1.2",
+    "@capacitor/cli": "5.7.8",
     "@tauri-apps/cli": "^2.1.0",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "sharp": "0.33.5",
     "typescript": "^5.5.4",
     "vite": "^5.4.2"
   }
