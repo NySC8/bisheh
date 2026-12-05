@@ -10,9 +10,15 @@ if (!url || !anonKey) {
   );
 }
 
-export const supabase = createClient(url ?? "", anonKey ?? "", {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-  },
-});
+// createClient با آدرس خالی در لحظهٔ بارگذاری خطا می‌دهد و کل برنامه سفید می‌شود؛
+// پس اگر تنظیمات نبود، مقدار جایگزین می‌دهیم تا حداقل صفحهٔ ورود نمایش داده شود.
+export const supabase = createClient(
+  url || "https://not-configured.invalid",
+  anonKey || "not-configured",
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+    },
+  }
+);
