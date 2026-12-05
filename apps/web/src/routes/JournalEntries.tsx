@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { validateJournalEntry } from "@bisheh/core-accounting";
 import { supabase } from "../lib/supabaseClient";
 import { useCurrency } from "../lib/CurrencyContext";
+import { parseNumber } from "../lib/format";
 
 interface Account {
   id: string;
@@ -35,7 +36,7 @@ export default function JournalEntries() {
   async function submit() {
     setMessage(null);
     const rialLines = lines.map((l) => {
-      const rial = l.amountDisplay ? toRial(Number(l.amountDisplay)) : 0;
+      const rial = l.amountDisplay ? toRial(parseNumber(l.amountDisplay)) : 0;
       return {
         accountId: l.accountId,
         debitRial: l.side === "debit" ? rial : 0,
@@ -85,18 +86,21 @@ export default function JournalEntries() {
   }
 
   return (
-    <div>
-      <h1>ثبت سند حسابداری</h1>
+    <div style={{ maxWidth: 720 }}>
+      <div className="page-head">
+        <h1>ثبت سند حسابداری</h1>
+      </div>
       <div className="card">
         <input
+          className="input"
           placeholder="شرح سند"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          style={{ width: "100%", marginBottom: 12 }}
+          style={{ marginBottom: 12 }}
         />
         {lines.map((line, idx) => (
-          <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-            <select value={line.accountId} onChange={(e) => updateLine(idx, { accountId: e.target.value })}>
+          <div key={idx} className="row wrap" style={{ marginBottom: 10, alignItems: "stretch" }}>
+            <select className="select grow" style={{ minWidth: 180 }} value={line.accountId} onChange={(e) => updateLine(idx, { accountId: e.target.value })}>
               <option value="">انتخاب حساب...</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -104,33 +108,36 @@ export default function JournalEntries() {
                 </option>
               ))}
             </select>
-            <select value={line.side} onChange={(e) => updateLine(idx, { side: e.target.value as "debit" | "credit" })}>
+            <select className="select" style={{ width: 110 }} value={line.side} onChange={(e) => updateLine(idx, { side: e.target.value as "debit" | "credit" })}>
               <option value="debit">بدهکار</option>
               <option value="credit">بستانکار</option>
             </select>
             <input
+              className="input"
+              style={{ width: 130 }}
+              inputMode="decimal"
               placeholder="مبلغ"
               value={line.amountDisplay}
               onChange={(e) => updateLine(idx, { amountDisplay: e.target.value })}
             />
           </div>
         ))}
-        <button type="button" onClick={() => setLines((prev) => [...prev, emptyLine()])}>
+        <button type="button" className="btn btn-soft btn-sm" onClick={() => setLines((prev) => [...prev, emptyLine()])}>
           + افزودن ردیف
         </button>
         <div style={{ marginTop: 12 }}>
-          <button className="btn-primary" onClick={submit}>
+          <button className="btn btn-primary" onClick={submit}>
             ثبت و تأیید سند
           </button>
         </div>
         {errors.length > 0 && (
-          <ul className="warning">
+          <ul className="msg-warn">
             {errors.map((e, i) => (
               <li key={i}>{e}</li>
             ))}
           </ul>
         )}
-        {message && <p>{message}</p>}
+        {message && <p className="note" style={{ marginTop: 10 }}>{message}</p>}
       </div>
     </div>
   );
