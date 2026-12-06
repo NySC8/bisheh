@@ -7,9 +7,15 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { LockGate } from "./components/LockGate";
 import Login from "./routes/Login";
 import Dashboard from "./routes/Dashboard";
-import RentList from "./routes/RentList";
+import ContractsHub from "./routes/ContractsHub";
 import RentForm from "./routes/RentForm";
 import RentDetail from "./routes/RentDetail";
+import DebtForm from "./routes/DebtForm";
+import DebtDetail from "./routes/DebtDetail";
+import DocumentsList from "./routes/DocumentsList";
+import DocumentNew from "./routes/DocumentNew";
+import DocumentDetail from "./routes/DocumentDetail";
+import ReportsHub from "./routes/ReportsHub";
 import ChartOfAccounts from "./routes/ChartOfAccounts";
 import JournalEntries from "./routes/JournalEntries";
 import TrialBalance from "./routes/TrialBalance";
@@ -32,10 +38,18 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<Login />} />
                   <Route path="/" element={<P><Dashboard /></P>} />
-                  <Route path="/rent" element={<P><RentList /></P>} />
+                  <Route path="/contracts" element={<P><ContractsHub /></P>} />
+                  <Route path="/rent" element={<Navigate to="/contracts" replace />} />
                   <Route path="/rent/new" element={<P><RentForm /></P>} />
                   <Route path="/rent/:id" element={<P><RentDetail /></P>} />
                   <Route path="/rent/:id/edit" element={<P><RentForm /></P>} />
+                  <Route path="/debts/new" element={<P><DebtForm /></P>} />
+                  <Route path="/debts/:id" element={<P><DebtDetail /></P>} />
+                  <Route path="/debts/:id/edit" element={<P><DebtForm /></P>} />
+                  <Route path="/documents" element={<P><DocumentsList /></P>} />
+                  <Route path="/documents/new" element={<P><DocumentNew /></P>} />
+                  <Route path="/documents/:id" element={<P><DocumentDetail /></P>} />
+                  <Route path="/reports" element={<P><ReportsHub /></P>} />
                   <Route path="/journal" element={<P><JournalEntries /></P>} />
                   <Route path="/reports/trial-balance" element={<P><TrialBalance /></P>} />
                   <Route path="/accounts" element={<P><ChartOfAccounts /></P>} />
