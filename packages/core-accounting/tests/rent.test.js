@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeRent } from "../src/rent.js";
-import { parseRentText, amountToRial } from "../src/smart.js";
+import { parseRentText, amountToRial, parseDocText } from "../src/smart.js";
 import { jalaliToIso, addDays } from "../src/jalali.js";
 
 const T = (n) => n * 1_000_000 * 10; // میلیون تومان → ریال
@@ -81,4 +81,32 @@ test("قرارداد بدون دیرکرد و پایان قرارداد", () => 
   assert.equal(r.totals.payableNowRial, 0);
   assert.equal(r.totals.paidCount, 3);
   assert.equal(r.totals.endDate, jalaliToIso(1405, 4, 1));
+});
+
+test("اعداد نوشته‌شده با حروف (میلیارد مرکب)", () => {
+  const p1 = parseRentText("احمد مغازه رو رهن کرده، یک میلیارد و دویست میلیون رهن، ماهیانه باید پانزده میلیون بده، یک ساله");
+  assert.equal(p1.party, "احمد");
+  assert.equal(p1.property, "مغازه");
+  assert.equal(amountToRial(p1.deposit, "million"), 12_000_000_000);
+  assert.equal(amountToRial(p1.monthly, "million"), 150_000_000);
+  assert.equal(p1.months, 12);
+
+  const p2 = parseRentText("مریم واحد ۵ رو رهن کرد، دویست و پنجاه میلیون رهن و ماهی سه میلیون");
+  assert.equal(p2.property, "واحد 5");
+  assert.equal(amountToRial(p2.deposit, "million"), 2_500_000_000); // ۲۵۰ میلیون تومان
+  assert.equal(amountToRial(p2.monthly, "million"), 30_000_000); // ۳ میلیون تومان
+
+  // رقم + واحد (نه حرفی) هنوز درست کار کند
+  const p3 = parseRentText("رضا ۱ میلیارد رهن کرد ماهیانه ۱۰ میلیون");
+  assert.equal(amountToRial(p3.deposit, "million"), 10_000_000_000);
+});
+
+test("parseDocText: تشخیص نوع سند و مبلغ", () => {
+  const e = parseDocText("امروز بابت خرید لوازم اداری ۲ میلیون پرداخت کردم");
+  assert.equal(e.kind, "expense");
+  assert.equal(amountToRial(e.amount, "million"), 20_000_000);
+
+  const b = parseDocText("از علی ۵۰۰ هزار قرض گرفتم");
+  assert.equal(b.kind, "borrow");
+  assert.equal(b.party, "علی");
 });
