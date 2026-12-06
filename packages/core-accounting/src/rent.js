@@ -1,6 +1,7 @@
 // محاسبهٔ هوشمند رهن و اجاره: جدول اقساط ماهانه، تخصیص پرداخت‌ها، جریمهٔ دیرکرد.
 // همهٔ مبالغ ریال صحیح هستند.
 import { addJalaliMonths, daysBetween, addDays } from "./jalali.js";
+import { countLatePeriods } from "./penalty.js";
 
 /**
  * @typedef {Object} RentInput
@@ -41,11 +42,7 @@ export function computeRent(c) {
     let penaltyRial = 0;
     if (remainingRial > 0 && lateDays > 0) {
       // monthly: به ازای هر «ماه کامل» تأخیر (ماه جلالی)؛ once: به محض دیرکرد یک‌بار
-      if (mode === "once") lateMonths = 1;
-      else {
-        const from = addDays(dueDate, grace);
-        while (lateMonths < 600 && daysBetween(addJalaliMonths(from, lateMonths + 1), c.asOf) >= 0) lateMonths += 1;
-      }
+      lateMonths = countLatePeriods(addDays(dueDate, grace), c.asOf, mode);
       penaltyRial = Math.round((remainingRial * rate * lateMonths) / 100);
     }
     let status;

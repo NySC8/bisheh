@@ -138,3 +138,39 @@ export interface ParsedRentText {
 export function normalizeDigits(s: string): string;
 export function parseRentText(input: string): ParsedRentText;
 export function amountToRial(a: RawAmount | null, defaultUnit?: "toman" | "thousand" | "million"): number | null;
+
+// ---- fawords.js
+export function isNumberWord(w: string): boolean;
+export function wordsToNumber(words: string[]): number | null;
+export function digitizeWordNumbers(text: string): string;
+
+// ---- smart.js: parseDocText
+export type DocKind = "expense" | "income" | "lend" | "borrow" | null;
+export interface SmartDocGuess {
+  kind: DocKind;
+  amount: RawAmount | null;
+  party: string | null;
+  note: string | null;
+}
+export function parseDocText(input: string): SmartDocGuess;
+
+// ---- debts.js
+export type DebtStatus = "PAID" | "UPCOMING" | "LATE" | "PARTIAL_LATE" | "DUE" | "PARTIAL";
+export interface DebtInstallmentInput { index: number; dueDate: string; amountRial: number }
+export interface DebtInstallment extends DebtInstallmentInput {
+  paidRial: number; remainingRial: number; isDue: boolean; lateDays: number; lateMonths: number; penaltyRial: number; status: DebtStatus;
+}
+export interface DebtTotals {
+  principalRial: number; dueSoFarRial: number; paidRial: number; overpaidRial: number; shortfallRial: number;
+  penaltyRial: number; payableNowRial: number; lateCount: number; paidCount: number;
+  nextDueDate: string | null; nextDueRial: number; oldestUnpaidDate: string | null; endDate: string;
+}
+export function buildEqualInstallments(c: { startDate: string; count: number; frequencyUnit: "day" | "month"; frequencyEvery?: number; totalRial: number }): DebtInstallmentInput[];
+export function computeDebtSchedule(c: {
+  installments: DebtInstallmentInput[];
+  payments?: { date: string; amountRial: number }[];
+  penaltyRatePct?: number;
+  penaltyMode?: "monthly" | "once";
+  graceDays?: number;
+  asOf: string;
+}): { installments: DebtInstallment[]; totals: DebtTotals };
