@@ -5,20 +5,25 @@ import { supabase } from "../lib/supabaseClient";
 import { useCurrency } from "../lib/CurrencyContext";
 import { useUpdate } from "../lib/update-context";
 import { loadAllRent, type RentView } from "../lib/rent";
+import { loadAllDebts, type DebtView } from "../lib/debts";
 import { fmtDate, fmtMoney, fmtNum, fmtShort, toFa } from "../lib/format";
 import { Icon } from "../components/Icon";
 import { UpdateDialog } from "../components/UpdateDialog";
+
+type Item = { id: string; to: string; title: string; sub: string; payable: number; nextDue: string | null };
 
 export default function Dashboard() {
   const { unit } = useCurrency();
   const { info } = useUpdate();
   const [showUpdate, setShowUpdate] = useState(false);
-  const [views, setViews] = useState<RentView[]>([]);
+  const [rentViews, setRentViews] = useState<RentView[]>([]);
+  const [debtViews, setDebtViews] = useState<DebtView[]>([]);
   const [totals, setTotals] = useState<{ assets: number; revenue: number } | null>(null);
   const asOf = useMemo(() => todayIso(), []);
 
   useEffect(() => {
-    loadAllRent(asOf).then((r) => setViews(r.views));
+    loadAllRent(asOf).then((r) => setRentViews(r.views));
+    loadAllDebts(asOf).then((r) => setDebtViews(r.views));
     supabase
       .from("trial_balance")
       .select("type, debit_total_rial, credit_total_rial")
@@ -30,14 +35,14 @@ export default function Dashboard() {
       });
   }, [asOf]);
 
-  const payable = views.reduce((s, v) => s + v.totals.payableNowRial, 0);
-  const late = views.filter((v) => v.totals.lateCount > 0);
-  const deposits = views.reduce((s, v) => s + Number(v.contract.deposit_rial), 0);
-  const upcoming = views
-    .filter((v) => v.totals.nextDueDate)
-    .sort((a, b) => (a.totals.nextDueDate! < b.totals.nextDueDate! ? -1 : 1))
-    .slice(0, 3);
-  const attention = [...views].filter((v) => v.totals.payableNowRial > 0).sort((a, b) => b.totals.payableNowRial - a.totals.payableNowRial).slice(0, 4);
+  const items: Item[] = [
+    ...rentViews.map((v) => ({ id: "r" + v.contract.id, to: `/rent/${v.contract.id}`, title: v.contract.party_name, sub: v.contract.property_title || "رهن و اجاره", payable: v.totals.payableNowRial, nextDue: v.totals.nextDueDate })),
+    ...debtViews.map((v) => ({ id: "d" + v.contract.id, to: `/debts/${v.contract.id}`, title: v.contract.party_name, sub: v.contract.subject || (v.contract.kind === "RECEIVABLE" ? "طلب" : "بدهی"), payable: v.totals.payableNowRial, nextDue: v.totals.nextDueDate })),
+  ];
+  const payable = items.reduce((s, v) => s + v.payable, 0);
+  const lateCount = rentViews.filter((v) => v.totals.lateCount > 0).length + debtViews.filter((v) => v.totals.lateCount > 0).length;
+  const upcoming = items.filter((v) => v.nextDue).sort((a, b) => (a.nextDue! < b.nextDue! ? -1 : 1)).slice(0, 3);
+  const attention = items.filter((v) => v.payable > 0).sort((a, b) => b.payable - a.payable).slice(0, 4);
 
   return (
     <div>
@@ -46,9 +51,9 @@ export default function Dashboard() {
           <h1>داشبورد</h1>
           <div className="sub">امروز {fmtDate(asOf)}</div>
         </div>
-        <Link to="/rent/new" className="btn btn-primary btn-sm">
+        <Link to="/contracts" className="btn btn-primary btn-sm">
           <Icon name="plus" />
-          قرارداد جدید
+          مورد جدید
         </Link>
       </div>
 
@@ -66,17 +71,14 @@ export default function Dashboard() {
       )}
 
       <div className={`hero ${payable > 0 ? "warn" : "ok"}`}>
-        <div className="label">مطالبات قابل دریافت تا امروز (اجاره‌های عقب‌افتاده + جریمه)</div>
+        <div className="label">مطالبات و بدهی‌های قابل پیگیری تا امروز</div>
         <div className="big num">{fmtMoney(payable, unit)}</div>
         <div className="meta">
           <span>
-            قراردادها<b>{fmtNum(views.length)}</b>
+            قراردادها<b>{fmtNum(items.length)}</b>
           </span>
           <span>
-            معوق<b>{fmtNum(late.length)}</b>
-          </span>
-          <span>
-            مجموع رهن<b>{fmtShort(deposits, unit)}</b>
+            معوق<b>{fmtNum(lateCount)}</b>
           </span>
         </div>
       </div>
@@ -96,15 +98,13 @@ export default function Dashboard() {
         <div className="card">
           <h2 style={{ marginBottom: 6 }}>نیازمند پیگیری</h2>
           {attention.map((v) => (
-            <Link key={v.contract.id} to={`/rent/${v.contract.id}`} className="row-between" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", color: "inherit" }}>
+            <Link key={v.id} to={v.to} className="row-between" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", color: "inherit" }}>
               <div>
-                <b>{v.contract.party_name}</b>
-                <div className="small muted">
-                  {v.contract.property_title || "—"} · از {fmtDate(v.totals.oldestUnpaidDate)}
-                </div>
+                <b>{v.title}</b>
+                <div className="small muted">{v.sub}</div>
               </div>
               <b className="num" style={{ color: "var(--bad)" }}>
-                {fmtShort(v.totals.payableNowRial, unit)}
+                {fmtShort(v.payable, unit)}
               </b>
             </Link>
           ))}
@@ -115,22 +115,21 @@ export default function Dashboard() {
         <div className="card">
           <h2 style={{ marginBottom: 6 }}>سررسیدهای نزدیک</h2>
           {upcoming.map((v) => (
-            <Link key={v.contract.id} to={`/rent/${v.contract.id}`} className="row-between" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", color: "inherit" }}>
+            <Link key={v.id} to={v.to} className="row-between" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", color: "inherit" }}>
               <div>
-                <b>{v.contract.party_name}</b>
-                <div className="small muted">{fmtDate(v.totals.nextDueDate)}</div>
+                <b>{v.title}</b>
+                <div className="small muted">{fmtDate(v.nextDue)}</div>
               </div>
-              <span className="num">{fmtShort(v.totals.nextDueRial, unit)}</span>
             </Link>
           ))}
         </div>
       )}
 
-      {views.length === 0 && (
+      {items.length === 0 && (
         <div className="card empty">
           <Icon name="building" />
-          <p>هنوز قراردادی ندارید. اولین قرارداد رهن و اجاره را با یک جمله ثبت کنید.</p>
-          <Link to="/rent/new" className="btn btn-soft" style={{ marginTop: 6 }}>
+          <p>هنوز موردی ثبت نشده. اولین قرارداد رهن یا بدهی را با یک جمله ثبت کنید.</p>
+          <Link to="/contracts" className="btn btn-soft" style={{ marginTop: 6 }}>
             شروع
           </Link>
         </div>

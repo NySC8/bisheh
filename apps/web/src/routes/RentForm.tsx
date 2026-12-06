@@ -37,6 +37,7 @@ export default function RentForm() {
   const [grace, setGrace] = useState("0");
   const [notes, setNotes] = useState("");
   const [firstPay, setFirstPay] = useState("");
+  const [firstPayDate, setFirstPayDate] = useState(todayIso());
   const [smart, setSmart] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -131,7 +132,7 @@ export default function RentForm() {
         const { data, error } = await supabase.from("rent_contracts").insert(row).select("id").single();
         if (error || !data) return setErr(rentErrorHint(error?.message ?? "خطا در ذخیره"));
         if (fp > 0) {
-          const { error: pe } = await supabase.from("rent_payments").insert({ contract_id: data.id, paid_at: todayIso(), amount_rial: Math.round(fp * mult) });
+          const { error: pe } = await supabase.from("rent_payments").insert({ contract_id: data.id, paid_at: firstPayDate, amount_rial: Math.round(fp * mult) });
           if (pe) toast.show("قرارداد ذخیره شد اما ثبت پرداخت ناموفق بود: " + pe.message, "err");
         }
         toast.show("قرارداد ثبت شد");
@@ -207,9 +208,10 @@ export default function RentForm() {
           </div>
           <div className="grid2">
             <NumberField label="مدت (ماه)" value={months} onChange={setMonths} unit="ماه" />
-            {!editing && <NumberField label="پرداختی تا امروز (اختیاری)" value={firstPay} onChange={setFirstPay} unit={ul} />}
+            {!editing && <NumberField label="پرداختی اول (اختیاری)" value={firstPay} onChange={setFirstPay} unit={ul} />}
           </div>
           <JalaliDateField label="تاریخ شروع (سررسید قسط اول)" value={startDate} onChange={setStartDate} />
+          {!editing && parseNumber(firstPay) > 0 && <JalaliDateField label="تاریخ این پرداخت" value={firstPayDate} onChange={setFirstPayDate} />}
 
           <h3 style={{ margin: "6px 0 10px" }}>جریمهٔ دیرکرد</h3>
           <div className="grid2">

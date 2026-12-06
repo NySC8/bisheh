@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCurrency } from "../lib/CurrencyContext";
+import { THEMES, loadTheme, setTheme as applyThemeChoice } from "../lib/theme";
 import { useUpdate } from "../lib/update-context";
 import { APP_VERSION, RELEASES_REPO, isNative } from "../lib/platform";
 import { biometricAuth, biometricInfo, clearLock, isValidPin, setPin, updateLock, verifyPin } from "../lib/lock";
@@ -15,6 +16,14 @@ import { DEFAULT_LOCK } from "../lib/lock";
 
 export default function Settings() {
   const { unit, setUnit } = useCurrency();
+  const [themeKey, setThemeKey] = useState("forest");
+  useEffect(() => {
+    void loadTheme().then(setThemeKey);
+  }, []);
+  async function pickTheme(k: string) {
+    setThemeKey(k);
+    await applyThemeChoice(k);
+  }
   const toast = useToast();
   const { config, setConfig, guard } = useLock();
   const { info, checking, lastResult, check } = useUpdate();
@@ -102,6 +111,27 @@ export default function Settings() {
         <p className="small muted" style={{ marginTop: 8 }}>
           فقط نحوهٔ نمایش عوض می‌شود؛ همهٔ داده‌ها در دیتابیس ریال صحیح ذخیره می‌شوند و خطای محاسبه ندارند.
         </p>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginBottom: 8 }}>ظاهر برنامه</h2>
+        <div className="row wrap" style={{ gap: 10 }}>
+          {THEMES.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => pickTheme(t.key)}
+              aria-label={t.label}
+              style={{
+                width: 44, height: 44, borderRadius: "50%", background: t.swatch, border: themeKey === t.key ? "3px solid var(--text)" : "2px solid var(--line)",
+                display: "grid", placeItems: "center", flexShrink: 0,
+              }}
+            >
+              {themeKey === t.key && <span style={{ color: "#fff", fontSize: 16 }}>✓</span>}
+            </button>
+          ))}
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>{THEMES.find((t) => t.key === themeKey)?.label}</p>
       </div>
 
       <div className="card">
